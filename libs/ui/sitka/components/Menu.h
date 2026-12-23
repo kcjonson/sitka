@@ -18,6 +18,7 @@
 namespace sitka {
 
 	struct MenuItem {
+		std::string			  id; // its row's, which the tree snapshot reports; empty: none
 		std::string			  label;
 		std::function<void()> onSelect;
 		bool				  enabled = true;
