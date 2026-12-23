@@ -21,6 +21,9 @@ namespace sitka {
 		// FontRenderer takes a wrap width of 0 as one line, newlines and all, so text that breaks only
 		// at newlines wraps at a width it never reaches.
 		constexpr float kNoWrap = std::numeric_limits<float>::max();
+		// How far past the wrap width a line still fits. A text that hugs its lines gets its width back
+		// from the layout with a rounding taken off it, and has to break into the same lines there.
+		constexpr float kLineSlack = 0.01F;
 
 		float alignOffset(float room, cedar::HorizontalAlign align) {
 			switch (align) {
@@ -125,9 +128,12 @@ namespace sitka {
 	Text::linesOf(const cedar::FontRenderer& fonts, const std::string& content, std::optional<float> wrapWidth) const {
 		const float				scale = style.fontSize.value_or(kFontSize) / kBaseFontSize;
 		const cedar::FontFamily family = style.fontFamily.value_or(cedar::FontFamily::Default);
-		const float				width = wrapWidth.value_or(kNoWrap);
 		// At a width of 0 FontRenderer keeps to one line, so there is nothing to break a word for.
-		if (overflowWrap == OverflowWrap::Normal || !wrapWidth || width <= 0.0F) {
+		if (!wrapWidth || *wrapWidth <= 0.0F) {
+			return fonts.wrapText(content, scale, wrapWidth.value_or(kNoWrap), family);
+		}
+		const float width = *wrapWidth + kLineSlack;
+		if (overflowWrap == OverflowWrap::Normal) {
 			return fonts.wrapText(content, scale, width, family);
 		}
 		const auto widthOf = [&](std::string_view run) {

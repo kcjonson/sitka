@@ -81,6 +81,10 @@ namespace sitka {
 			const Ref<Text> narrow = textIn(3.0F, longWord, breaks); // narrower than a letter: one to a line
 			EXPECT_EQ(narrow.get()->measureExtent().lines, 10);
 			context.root().get()->removeChild(narrow);
+
+			const Ref<Text> none = textIn(0.0F, longWord, breaks); // no width to break at
+			EXPECT_EQ(none.get()->measureExtent().lines, 1);
+			context.root().get()->removeChild(none);
 		}
 	}
 
@@ -111,6 +115,29 @@ namespace sitka {
 		};
 		EXPECT_EQ(widthInRow(OverflowWrap::BreakWord), widthInRow(OverflowWrap::Normal));
 		EXPECT_EQ(widthInRow(OverflowWrap::Anywhere), cedar::Vec2(20.0F, 36.0F));
+	}
+
+	// The row's padding, added to the text's width and taken off again, leaves it a rounding short.
+	TEST_F(UiTextTest, AHuggingTextDrawsTheLinesItWasLaidOutOn) {
+		const auto expectLines = [this](const std::string& text, float fontSize, OverflowWrap overflowWrap, int lines) {
+			Ref<Component> column = context.root().addChild<Component>(
+				{.size = {324.0F, kAuto},
+				 .layout = {
+					 .display = Display::Flex, .flexDirection = FlexDirection::Column, .padding = 11.0F, .alignItems = AlignItems::Start
+				 }}
+			);
+			Ref<Component>	row = column.addChild<Component>({.layout = {.display = Display::Flex, .padding = 6.0F}});
+			const Ref<Text> hugging =
+				row.addChild<Text>({.style = {.fontSize = fontSize}, .text = text, .wrap = true, .overflowWrap = overflowWrap});
+			context.layout();
+			EXPECT_EQ(hugging.get()->measureExtent().lines, lines) << text << ", " << static_cast<int>(overflowWrap);
+			EXPECT_FLOAT_EQ(hugging.get()->getSize().y, static_cast<float>(lines) * fontSize * 1.2F) << text;
+			context.root().get()->removeChild(column);
+		};
+		for (const OverflowWrap overflowWrap : {OverflowWrap::Normal, OverflowWrap::BreakWord, OverflowWrap::Anywhere}) {
+			expectLines("Ggo", 12.0F, overflowWrap, 1);
+			expectLines("ggO Oggog O", 9.0F, overflowWrap, 1);
+		}
 	}
 
 	TEST_F(UiTextTest, WhatIsDrawnIsWhatWasMeasuredAndNoCharacterIsCut) {
