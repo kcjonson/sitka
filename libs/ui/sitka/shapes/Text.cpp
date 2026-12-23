@@ -73,8 +73,9 @@ namespace sitka {
 					return;
 				}
 				broken.append(content, copied, start - copied);
-				if (broken.find_first_not_of(' ', broken.rfind('\n') + 1) != std::string::npos) {
-					broken.back() = '\n'; // the space before the word
+				broken.erase(broken.find_last_not_of(' ') + 1); // the line breaks in the spaces before the word
+				if (!broken.empty() && broken.back() != '\n') {
+					broken += '\n';
 				}
 				std::size_t lineStart = 0;
 				for (std::size_t at = cedar::UTF8::nextCharacterBoundary(word, 0); at < word.size();) {

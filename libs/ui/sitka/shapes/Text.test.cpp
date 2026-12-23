@@ -96,6 +96,8 @@ namespace sitka {
 		EXPECT_EQ(linesIn("gggggg go"), 2); // ggggg, g go
 		EXPECT_EQ(linesIn("  gggggg"), 2);	// no empty line for the spaces before it
 		EXPECT_EQ(linesIn("go\ngggggg"), 3);
+		EXPECT_EQ(linesIn("ggggg   gggggg"), 3); // nor for a run of them the line breaks in
+		EXPECT_EQ(linesIn("go \n   gggggg"), 3);
 		EXPECT_EQ(linesIn("go go go"), 2); // nothing too long, so as Normal wraps it
 	}
 
