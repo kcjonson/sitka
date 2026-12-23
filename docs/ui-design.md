@@ -765,7 +765,9 @@ root().removeChild(row);   // health.get() is null from here on
   shrinks the text to: the longest word under `BreakWord`, the widest
   character under `Anywhere`, so text beside something in a row wants
   `Anywhere`. Where it follows sitka over CSS: a character is a code point,
-  not a grapheme cluster, so a combining mark can part from its letter.
+  not a grapheme cluster, so a combining mark can part from its letter, and
+  at a width of 0 the text stays on one line, where CSS puts a character on
+  each.
 - **`aspectRatio` is CSS's `aspect-ratio`** (decided 2026-11-10, for boxes
   that hold art with a shape): width over height, and a box with one axis
   auto takes it from the other, whether that one is declared, stretched
