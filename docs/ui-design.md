@@ -756,6 +756,16 @@ root().removeChild(row);   // health.get() is null from here on
   height, where CSS's initial `align-content` stretches them into a fixed
   container's free space. Not built until a game asks: `wrap-reverse` and
   `alignContent`.
+- **A long word breaks as CSS's `overflow-wrap`** (decided 2026-12-22, for
+  file paths and part names in a game's tools): `overflowWrap` on a `Text`
+  that wraps, `Normal` by default, which lets a word wider than its line run
+  past the box. `BreakWord` and `Anywhere` start such a word on its own line
+  and break it between any two characters, and the text goes on after its end.
+  They differ as in CSS, in the min-content width a flex row or a grid column
+  shrinks the text to: the longest word under `BreakWord`, the widest
+  character under `Anywhere`, so text beside something in a row wants
+  `Anywhere`. Where it follows sitka over CSS: a character is a code point,
+  not a grapheme cluster, so a combining mark can part from its letter.
 - **`aspectRatio` is CSS's `aspect-ratio`** (decided 2026-11-10, for boxes
   that hold art with a shape): width over height, and a box with one axis
   auto takes it from the other, whether that one is declared, stretched

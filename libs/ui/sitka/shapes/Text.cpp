@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string_view>
 #include <utility>
 
 namespace sitka {
@@ -44,11 +45,56 @@ namespace sitka {
 			}
 			return 0.0F;
 		}
+
+		// Calls `visit` with each word's offset and the word: the runs between spaces and newlines, which
+		// is where FontRenderer breaks.
+		template <typename Visit>
+		void forEachWord(std::string_view content, Visit&& visit) {
+			std::size_t start = 0;
+			while ((start = content.find_first_not_of(" \n", start)) != std::string_view::npos) {
+				const std::size_t end = std::min(content.find_first_of(" \n", start), content.size());
+				visit(start, content.substr(start, end - start));
+				start = end;
+			}
+		}
+
+		// The content with a newline wherever a word wider than `width` breaks. Such a word starts a line,
+		// as CSS breaks at a space before it breaks a word, and each line takes as many of its characters
+		// as fit, at least one.
+		template <typename Measure>
+		std::string withLongWordsBroken(std::string_view content, float width, Measure&& widthOf) {
+			std::string broken;
+			std::size_t copied = 0;
+			forEachWord(content, [&](std::size_t start, std::string_view word) {
+				if (widthOf(word) <= width) {
+					return;
+				}
+				broken.append(content, copied, start - copied);
+				if (broken.find_first_not_of(' ', broken.rfind('\n') + 1) != std::string::npos) {
+					broken.back() = '\n'; // the space before the word
+				}
+				std::size_t lineStart = 0;
+				for (std::size_t at = cedar::UTF8::nextCharacterBoundary(word, 0); at < word.size();) {
+					const std::size_t next = cedar::UTF8::nextCharacterBoundary(word, at);
+					if (widthOf(word.substr(lineStart, next - lineStart)) > width) {
+						broken.append(word, lineStart, at - lineStart);
+						broken += '\n';
+						lineStart = at;
+					}
+					at = next;
+				}
+				broken.append(word, lineStart);
+				copied = start + word.size();
+			});
+			broken.append(content, copied);
+			return broken;
+		}
 	} // namespace
 
 	Text::Text(const Args& args)
 		: text(args.text),
-		  wrap(args.wrap) {}
+		  wrap(args.wrap),
+		  overflowWrap(args.overflowWrap) {}
 
 	void Text::setText(std::string value) {
 		if (value != text) {
@@ -75,6 +121,21 @@ namespace sitka {
 		return cedar::UTF8::uppercase(text);
 	}
 
+	const cedar::FontRenderer::WrappedTextResult&
+	Text::linesOf(const cedar::FontRenderer& fonts, const std::string& content, std::optional<float> wrapWidth) const {
+		const float				scale = style.fontSize.value_or(kFontSize) / kBaseFontSize;
+		const cedar::FontFamily family = style.fontFamily.value_or(cedar::FontFamily::Default);
+		const float				width = wrapWidth.value_or(kNoWrap);
+		// At a width of 0 FontRenderer keeps to one line, so there is nothing to break a word for.
+		if (overflowWrap == OverflowWrap::Normal || !wrapWidth || width <= 0.0F) {
+			return fonts.wrapText(content, scale, width, family);
+		}
+		const auto widthOf = [&](std::string_view run) {
+			return fonts.MeasureText(std::string(run), scale, family).x;
+		};
+		return fonts.wrapText(withLongWordsBroken(content, width, widthOf), scale, width, family);
+	}
+
 	// Wrapping and explicit newlines take FontRenderer's wrapped path, which has no letter spacing.
 	Text::Extent Text::measureAt(std::optional<float> wrapWidth) const {
 		const cedar::FontRenderer* fonts = cedar::Primitives::getFontRenderer();
@@ -85,7 +146,7 @@ namespace sitka {
 		const cedar::FontFamily family = style.fontFamily.value_or(cedar::FontFamily::Default);
 		const std::string		content = shown();
 		if (wrapWidth || content.find('\n') != std::string::npos) {
-			const auto& wrapped = fonts->wrapText(content, scale, wrapWidth.value_or(kNoWrap), family);
+			const auto& wrapped = linesOf(*fonts, content, wrapWidth);
 			return {.size = {wrapped.totalWidth, wrapped.totalHeight}, .lines = static_cast<int>(wrapped.lines.size())};
 		}
 		const glm::vec2 extent = fonts->MeasureText(content, scale, family, style.letterSpacing.value_or(0.0F));
@@ -104,7 +165,8 @@ namespace sitka {
 		return cedar::Vec2{width.value_or(extent.size.x), extent.size.y};
 	}
 
-	// Its longest word when it wraps (R10.4), all of it when it doesn't.
+	// Its longest word when it wraps (R10.4), or its widest character when it breaks anywhere; all of it
+	// when it doesn't wrap.
 	float Text::minContentWidth() const {
 		if (!wrap) {
 			return measureAt(std::nullopt).size.x;
@@ -117,15 +179,20 @@ namespace sitka {
 		const cedar::FontFamily family = style.fontFamily.value_or(cedar::FontFamily::Default);
 		const std::string		content = shown();
 		float					longest = 0.0F;
-		std::size_t				start = 0;
-		while (start < content.size()) {
-			const std::size_t end = content.find_first_of(" \n", start);
-			const std::size_t stop = end == std::string::npos ? content.size() : end;
-			if (stop > start) {
-				longest = std::max(longest, fonts->MeasureText(content.substr(start, stop - start), scale, family).x);
+		const auto				take = [&](std::string_view run) {
+			 longest = std::max(longest, fonts->MeasureText(std::string(run), scale, family).x);
+		};
+		forEachWord(content, [&](std::size_t /*start*/, std::string_view word) {
+			if (overflowWrap != OverflowWrap::Anywhere) {
+				take(word);
+				return;
 			}
-			start = stop + 1;
-		}
+			for (std::size_t at = 0; at < word.size();) {
+				const std::size_t next = cedar::UTF8::nextCharacterBoundary(word, at);
+				take(word.substr(at, next - at));
+				at = next;
+			}
+		});
 		return longest;
 	}
 
@@ -141,8 +208,6 @@ namespace sitka {
 		if (fonts == nullptr || text.empty()) {
 			return;
 		}
-		const float					 scale = style.fontSize.value_or(kFontSize) / kBaseFontSize;
-		const cedar::FontFamily		 family = style.fontFamily.value_or(cedar::FontFamily::Default);
 		const cedar::HorizontalAlign textAlign = style.textAlign.value_or(cedar::HorizontalAlign::Left);
 		const cedar::Color			 color = detail::withOpacity(style.color.value_or(kColor), glyphOpacity);
 		const glm::vec4				 rgba(color.r, color.g, color.b, color.a);
@@ -150,10 +215,12 @@ namespace sitka {
 		const float					 top = alignOffset(size.y - extent.size.y, style.verticalAlign.value_or(cedar::VerticalAlign::Top));
 		const std::string			 content = shown();
 		if (wrap || content.find('\n') != std::string::npos) {
-			const auto& wrapped = fonts->wrapText(content, scale, wrap ? size.x : kNoWrap, family);
+			const auto& wrapped = linesOf(*fonts, content, wrap ? std::optional(size.x) : std::nullopt);
 			fonts->generateWrappedGlyphQuads(wrapped, {0.0F, top}, rgba, textAlign, size.x, glyphs);
 		} else {
-			const float left = alignOffset(size.x - extent.size.x, textAlign);
+			const float				scale = style.fontSize.value_or(kFontSize) / kBaseFontSize;
+			const cedar::FontFamily family = style.fontFamily.value_or(cedar::FontFamily::Default);
+			const float				left = alignOffset(size.x - extent.size.x, textAlign);
 			fonts->generateGlyphQuads(content, {left, top}, scale, rgba, glyphs, family, style.letterSpacing.value_or(0.0F));
 		}
 	}

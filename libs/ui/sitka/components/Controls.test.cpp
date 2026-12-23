@@ -18,8 +18,8 @@
 #include "sitka/theme/Tokens.h"
 
 #include "BaseShader.h"
+#include "TestFont.h"
 #include "cedar/backend/NullBackend.h"
-#include "cedar/font/FontRenderer.h"
 #include "cedar/primitives/Primitives.h"
 
 #include <theme_test/Tokens.h>
@@ -30,10 +30,8 @@
 
 #include <algorithm>
 #include <array>
-#include <filesystem>
-#include <fstream>
 #include <memory>
-#include <random>
+#include <optional>
 #include <vector>
 
 namespace sitka {
@@ -388,55 +386,22 @@ namespace sitka {
 
 	namespace {
 
-		constexpr cedar::FontFamily kBody{0};
-
-		// Advances only, capitals wider than small letters, so a measured width says which were measured.
-		constexpr const char* kAtlasJson = R"({
-			"atlas": { "type": "msdf", "distanceRange": 8, "size": 32, "width": 1, "height": 1, "yOrigin": "bottom" },
-			"metrics": { "emSize": 1, "ascender": 0.9, "descender": -0.25, "lineHeight": 1.2 },
-			"glyphs": [
-				{ "unicode": 32, "advance": 0.3 }, { "unicode": 63, "advance": 0.5 },
-				{ "unicode": 71, "advance": 0.8 }, { "unicode": 79, "advance": 0.8 },
-				{ "unicode": 103, "advance": 0.5 }, { "unicode": 111, "advance": 0.5 }
-			],
-			"kerning": []
-		})";
-
-		// stbi_load needs a real image; the null backend keeps none of its pixels.
-		constexpr unsigned char kOneTexelPng[] = {
-			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00,
-			0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde, 0x00, 0x00, 0x00,
-			0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0x60, 0x60, 0x60, 0x00, 0x00, 0x00, 0x04, 0x00, 0x01, 0xc8,
-			0xea, 0xeb, 0xf9, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
-		};
-
 		// The test theme, which puts capitals on ui's button, tab, segment and select, over a font on the
 		// null backend so labels measure.
 		class UiThemedLabelsTest : public UiControlsTest {
 		  protected:
 			void SetUp() override {
 				cedar::Primitives::init(std::make_unique<cedar::backend::NullBackend>(), base_shader::source());
-				std::filesystem::create_directories(folder);
-				const cedar::FontAtlasSource body{
-					.family = kBody, .pngPath = (folder / "body.png").string(), .jsonPath = (folder / "body.json").string()
-				};
-				std::ofstream(body.jsonPath, std::ios::binary) << kAtlasJson;
-				std::ofstream(body.pngPath, std::ios::binary)
-					.write(reinterpret_cast<const char*>(kOneTexelPng), static_cast<std::streamsize>(sizeof(kOneTexelPng)));
-				fonts = std::make_unique<cedar::FontRenderer>();
-				ASSERT_TRUE(fonts->Initialize(std::array{body}, kBody));
-				cedar::Primitives::setFontRenderer(fonts.get());
+				font.emplace();
+				ASSERT_TRUE(font->loaded);
 				ThemeLoad load = Theme::load({.tokens = &theme_test::tokenTable()});
 				ASSERT_TRUE(load.ok());
 				context.setTheme(std::move(load.theme));
 			}
 
 			void TearDown() override {
-				cedar::Primitives::setFontRenderer(nullptr);
-				fonts.reset(); // its atlas goes while the backend is there
+				font.reset(); // its atlas goes while the backend is there
 				cedar::Primitives::shutdown();
-				std::error_code ignored;
-				std::filesystem::remove_all(folder, ignored);
 			}
 
 			// The first Text under a control, depth first.
@@ -453,9 +418,7 @@ namespace sitka {
 				return nullptr;
 			}
 
-			std::filesystem::path folder =
-				std::filesystem::temp_directory_path() / ("sitka-ui-labels-" + std::to_string(std::random_device{}()));
-			std::unique_ptr<cedar::FontRenderer> fonts;
+			std::optional<test::TestFont> font;
 		};
 
 	} // namespace
@@ -480,8 +443,8 @@ namespace sitka {
 		const Style&			labelStyle = labelOf(*themed.get())->getStyle();
 		const float				scale = labelStyle.fontSize.value_or(16.0F) / 16.0F;
 		const cedar::FontFamily family = labelStyle.fontFamily.value_or(cedar::FontFamily::Default);
-		const float				capitals = fonts->MeasureText("GO", scale, family).x;
-		const float				smalls = fonts->MeasureText("go", scale, family).x;
+		const float				capitals = font->renderer.MeasureText("GO", scale, family).x;
+		const float				smalls = font->renderer.MeasureText("go", scale, family).x;
 		ASSERT_GT(capitals, smalls);
 		const nlohmann::json nodes = snapshot();
 		const auto			 measuredLabel = [](const nlohmann::json& button) {
