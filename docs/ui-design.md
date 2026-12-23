@@ -951,6 +951,10 @@ Decided 2026-10-30, closing the review of the spec.
 - **Scroll extent (R4.13):** content less than a px past a scroller's box is
   layout rounding and counts as fitting: no bar, and the wheel and paging pass
   the scroller by (2026-11-10).
+- **Wheel latch (R9.32):** the wheel stays with its last scroller for 0.15 s,
+  at the end of its range too, while that scroller has any range on the axis
+  the wheel turns. When Shift turns it to an axis the scroller lacks, it goes
+  to the innermost one under the pointer that can move (2026-12-22).
 - **Ink extent (R8.8):** taken. A shadow or glow drawn past a component's
   box is ink, not overflow, so the lint doesn't flag it.
 - **Snapshot fields (R13.11):** the tree snapshot's field names are the same
