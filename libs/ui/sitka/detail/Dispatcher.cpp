@@ -17,6 +17,11 @@ namespace sitka::detail {
 		constexpr float kBarInset = 2.0F;
 		constexpr float kMinThumb = 24.0F;
 		constexpr float kPageOverlap = 16.0F; // a page is the view less this, so a line stays in sight
+
+		// Whether a scroller has anywhere to go along `delta`, at its end or not.
+		bool scrollsAlong(cedar::Vec2 scrollMax, cedar::Vec2 delta) {
+			return (delta.x != 0.0F && scrollMax.x > 0.0F) || (delta.y != 0.0F && scrollMax.y > 0.0F);
+		}
 	} // namespace
 
 	Scrollbar scrollbarOf(cedar::Vec2 size, cedar::Vec2 scroll, cedar::Vec2 scrollMax) {
@@ -330,7 +335,8 @@ namespace sitka::detail {
 	}
 
 	bool Dispatcher::wheel(PointerEvent& event) {
-		if (Component* latched = find(wheelLatch); latched != nullptr && event.time - wheelTime < kWheelLatch) {
+		if (Component* latched = find(wheelLatch);
+			latched != nullptr && event.time - wheelTime < kWheelLatch && scrollsAlong(latched->scrollMax, event.wheel)) {
 			wheelTime = event.time;
 			latched->scrollBy(event.wheel);
 			return true;

@@ -108,7 +108,7 @@ namespace sitka {
 		}
 		rows.clear();
 		for (std::size_t i = 0; i < items.size(); ++i) {
-			rows.push_back(addChild<MenuRow>({.item = items[i], .index = i}));
+			rows.push_back(addChild<MenuRow>({.id = items[i].id, .item = items[i], .index = i}));
 		}
 	}
 

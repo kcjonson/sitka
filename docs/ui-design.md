@@ -756,6 +756,18 @@ root().removeChild(row);   // health.get() is null from here on
   height, where CSS's initial `align-content` stretches them into a fixed
   container's free space. Not built until a game asks: `wrap-reverse` and
   `alignContent`.
+- **A long word breaks as CSS's `overflow-wrap`** (decided 2026-12-22, for
+  file paths and part names in a game's tools): `overflowWrap` on a `Text`
+  that wraps, `Normal` by default, which lets a word wider than its line run
+  past the box. `BreakWord` and `Anywhere` start such a word on its own line
+  and break it between any two characters, and the text goes on after its end.
+  They differ as in CSS, in the min-content width a flex row or a grid column
+  shrinks the text to: the longest word under `BreakWord`, the widest
+  character under `Anywhere`, so text beside something in a row wants
+  `Anywhere`. Where it follows sitka over CSS: a character is a code point,
+  not a grapheme cluster, so a combining mark can part from its letter, and
+  at a width of 0 the text stays on one line, where CSS puts a character on
+  each.
 - **`aspectRatio` is CSS's `aspect-ratio`** (decided 2026-11-10, for boxes
   that hold art with a shape): width over height, and a box with one axis
   auto takes it from the other, whether that one is declared, stretched
@@ -941,6 +953,10 @@ Decided 2026-10-30, closing the review of the spec.
 - **Scroll extent (R4.13):** content less than a px past a scroller's box is
   layout rounding and counts as fitting: no bar, and the wheel and paging pass
   the scroller by (2026-11-10).
+- **Wheel latch (R9.32):** the wheel stays with its last scroller for 0.15 s,
+  at the end of its range too, while that scroller has any range on the axis
+  the wheel turns. When Shift turns it to an axis the scroller lacks, it goes
+  to the innermost one under the pointer that can move (2026-12-22).
 - **Ink extent (R8.8):** taken. A shadow or glow drawn past a component's
   box is ink, not overflow, so the lint doesn't flag it.
 - **Snapshot fields (R13.11):** the tree snapshot's field names are the same

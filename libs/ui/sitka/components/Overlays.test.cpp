@@ -55,6 +55,16 @@ namespace sitka {
 			}
 		};
 
+		// The ids the tree snapshot gives every node of a type under `node`, in order.
+		void collectIds(const nlohmann::json& node, std::string_view type, std::vector<nlohmann::json>& ids) {
+			if (node.at("type").get<std::string>() == type) {
+				ids.push_back(node.at("id"));
+			}
+			for (const nlohmann::json& child : node.at("children")) {
+				collectIds(child, type, ids);
+			}
+		}
+
 		// The opacity the tree snapshot gives the first node of a type under `node`.
 		std::optional<float> opacityOf(const nlohmann::json& node, std::string_view type) {
 			if (node.at("type").get<std::string>() == type) {
@@ -151,6 +161,24 @@ namespace sitka {
 		EXPECT_EQ(menu.get(), nullptr);
 		EXPECT_EQ(ran, (std::vector<std::string>{"paste, closed"}));
 		EXPECT_TRUE(opener.get()->isFocused()); // back where it was
+	}
+
+	TEST_F(UiOverlayComponentsTest, AMenuItemsIdIsItsRowsInTheTreeSnapshot) {
+		Ref<DropdownButton> build =
+			root.addChild<DropdownButton>({.label = "Build", .items = {{.id = "build_wall", .label = "Wall"}, {.label = "Door"}}});
+		const auto rowIds = [this] {
+			context.layout();
+			const nlohmann::json		tree = nlohmann::json::parse(treeJson(&context, "overlays", {800.0F, 600.0F}));
+			std::vector<nlohmann::json> ids;
+			for (const nlohmann::json& top : tree.at("roots")) {
+				collectIds(top, "MenuItem", ids);
+			}
+			return ids;
+		};
+		click(middleOf(*build.get()));
+		EXPECT_EQ(rowIds(), (std::vector<nlohmann::json>{"build_wall", nullptr}));
+		build.get()->getMenu().get()->setItems({{.id = "build_window", .label = "Window"}});
+		EXPECT_EQ(rowIds(), (std::vector<nlohmann::json>{"build_window"}));
 	}
 
 	TEST_F(UiOverlayComponentsTest, ASelectOpensOnItsValueAndReportsOnlyAChange) {

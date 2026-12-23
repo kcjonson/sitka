@@ -133,6 +133,7 @@ if(TARGET sitka_ui_tests)
     cedar_base_shader(sitka_ui_tests)
     # The tests drive the loader directly, and load every tokens file under the source tree.
     target_link_libraries(sitka_ui_tests PRIVATE sitka_ui_dtcg)
+    target_include_directories(sitka_ui_tests PRIVATE tests)
     target_compile_definitions(sitka_ui_tests PRIVATE "SITKA_SOURCE_DIR=\"${PROJECT_SOURCE_DIR}\"")
     # A game's tokens over ui's, with a light and a dark mode, as sitka_tokens() builds them for one.
     sitka_tokens(sitka_ui_tests tests/tokens NAMESPACE theme_test HEADER theme_test/Tokens.h)

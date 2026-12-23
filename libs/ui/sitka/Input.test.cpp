@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,8 +23,8 @@ namespace sitka {
 			return {.type = type, .time = time, .mouseButton = sitka::MouseButton::Left, .position = at};
 		}
 
-		InputEvent wheelBy(float notches, double time) {
-			return {.type = InputEvent::Type::Scroll, .time = time, .scroll = {0.0F, -notches}};
+		InputEvent wheelBy(float notches, double time, std::uint8_t mods = 0) {
+			return {.type = InputEvent::Type::Scroll, .time = time, .mods = mods, .scroll = {0.0F, -notches}};
 		}
 
 		Component::Args box(const char* id, float x, float y, float width, float height) {
@@ -277,6 +278,31 @@ namespace sitka {
 		EXPECT_EQ(outer.get()->getScroll().y, 0.0F);
 		context.dispatch(wheelBy(1.0F, 2.0)); // a new sequence goes to the scroller that can move
 		EXPECT_EQ(outer.get()->getScroll().y, 48.0F);
+	}
+
+	TEST_F(UiInputTest, ShiftTurnsTheWheelSidewaysAndFreesItFromAScrollerThatOnlyGoesDown) {
+		Ref<Component> outer = context.root().addChild<Component>({.id = "outer", .size = {200.0F, 200.0F}, .overflow = Overflow::Scroll});
+		Ref<Component> inner = outer.addChild<Component>({.id = "inner", .size = {200.0F, 400.0F}, .overflow = Overflow::Scroll});
+		inner.addChild<Rectangle>(box("wide", 0.0F, 0.0F, 260.0F, 400.0F));
+		context.layout();
+		ASSERT_EQ(inner.get()->getScrollMax(), cedar::Vec2(60.0F, 0.0F));
+		ASSERT_EQ(outer.get()->getScrollMax(), cedar::Vec2(0.0F, 200.0F));
+
+		// All one sequence, each event inside the latch of the one before.
+		context.dispatch(pointerAt(InputEvent::Type::PointerMove, {50.0F, 50.0F}));
+		context.dispatch(wheelBy(1.0F, 1.0));
+		EXPECT_EQ(outer.get()->getScroll(), cedar::Vec2(0.0F, 48.0F));
+		context.dispatch(wheelBy(1.0F, 1.1, sitka::ModShift));
+		EXPECT_EQ(inner.get()->getScroll(), cedar::Vec2(48.0F, 0.0F));
+		context.dispatch(wheelBy(2.0F, 1.2, sitka::ModShift));
+		EXPECT_EQ(inner.get()->getScroll(), cedar::Vec2(60.0F, 0.0F));
+		EXPECT_EQ(outer.get()->getScroll(), cedar::Vec2(0.0F, 48.0F));
+		context.dispatch(wheelBy(1.0F, 1.3)); // Shift let go
+		EXPECT_EQ(outer.get()->getScroll(), cedar::Vec2(0.0F, 96.0F));
+
+		// A wheel that is already sideways keeps its own direction.
+		context.dispatch({.type = InputEvent::Type::Scroll, .time = 2.0, .mods = sitka::ModShift, .scroll = {1.0F, 0.0F}});
+		EXPECT_EQ(inner.get()->getScroll(), cedar::Vec2(12.0F, 0.0F));
 	}
 
 	TEST_F(UiInputTest, AThumbDragScrollsAndTheTrackPages) {
