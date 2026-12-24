@@ -227,6 +227,12 @@ namespace sitka {
 		void openOverlay(ComponentId entry, ComponentId opener, OverlayOptions options);
 		void dismiss(ComponentId entry);
 		void placeOverlays();
+		// Holds each anchored entry that scrolls to the room it has; true when that changed for one, which
+		// is then to be laid out again.
+		bool limitOverlays();
+		void arrangeDirty(std::vector<ComponentId>& moved);
+		// Where an anchored entry's opener, or its point on it, is on screen.
+		[[nodiscard]] static cedar::Rect anchorOf(const Component& opener, const Anchored& placement);
 		// A press at `hit` closes the pointer player's menus it is outside; true when that consumes it.
 		bool pressOutside(ComponentId hit, sitka::MouseButton button);
 		// The innermost menu, dialog or panel around the player's focus, else the player's topmost menu,

@@ -1,5 +1,5 @@
 // The overlay components through the dispatcher: a menu's choice, its keys and its disabled items; a
-// select's value and where focus goes after; a press outside a menu, focus leaving one, and a
+// select's value and where focus goes after; a list longer than its room; a press outside a menu, focus leaving one, and a
 // context menu at the press; a dialog's modality, focus scope and the ways it closes; the hover
 // tooltip's delay, what closes it, and the width it fills; toasts timing out, pressed, capped and
 // brought to the front; each one fading in to full opacity, as the tree snapshot reports it, and a
@@ -211,6 +211,77 @@ namespace sitka {
 		EXPECT_FALSE(select.get()->isOpen());
 		EXPECT_TRUE(select.get()->isFocused());
 		EXPECT_EQ(changes, (std::vector<std::string>{"hard"}));
+	}
+
+	TEST_F(UiOverlayComponentsTest, AMenuLongerThanItsRoomScrollsAndKeepsTheFocusedRowInView) {
+		std::vector<SelectOption> many;
+		for (int option = 0; option < 60; ++option) {
+			many.push_back({.label = "Option " + std::to_string(option), .value = std::to_string(option)});
+		}
+		Ref<Select> select = root.addChild<Select>({.position = {100.0F, 200.0F}, .options = many, .value = "30"});
+		click(middleOf(*select.get()));
+		const Menu* menu = select.get()->getMenu().get();
+		ASSERT_NE(menu, nullptr);
+		const cedar::Rect box = menu->screenBounds();
+		EXPECT_EQ(box.y, select.get()->screenBounds().bottom() + 4.0F);
+		EXPECT_LE(box.bottom(), 592.0F);
+		EXPECT_GT(box.bottom(), 590.0F);
+		EXPECT_TRUE(menu->showsScrollbar());
+		const auto inView = [&](std::size_t index) {
+			const cedar::Rect row = menu->row(index).get()->screenBounds();
+			return row.y >= box.y + 4.0F && row.bottom() <= box.bottom() - 4.0F; // off the padding, where a focus ring draws
+		};
+		EXPECT_TRUE(inView(30)); // the chosen one, which has the focus
+		EXPECT_FALSE(inView(0));
+		menu->row(59).get()->focus();
+		context.layout();
+		EXPECT_TRUE(inView(59));
+		key(Key::Down); // wraps
+		EXPECT_TRUE(inView(0));
+		move({box.x + 20.0F, box.y + 20.0F});
+		context.dispatch({.type = InputEvent::Type::Scroll, .scroll = {0.0F, -2.0F}});
+		context.layout();
+		EXPECT_FALSE(inView(0));
+
+		// One with room for all its rows is as tall as they are.
+		select.get()->setOptions({{.label = "Only", .value = "0"}, {.label = "Two", .value = "1"}});
+		click(middleOf(*select.get()));
+		menu = select.get()->getMenu().get();
+		ASSERT_NE(menu, nullptr);
+		EXPECT_FALSE(menu->showsScrollbar());
+		EXPECT_LT(menu->getSize().y, 100.0F);
+
+		// Its room follows the frame, whose size may change under it.
+		select.get()->setOptions(many);
+		click(middleOf(*select.get()));
+		menu = select.get()->getMenu().get();
+		ASSERT_NE(menu, nullptr);
+		context.setViewport({800.0F, 400.0F});
+		context.layout();
+		EXPECT_LE(menu->screenBounds().bottom(), 392.0F);
+		EXPECT_GE(menu->screenBounds().y, 8.0F);
+	}
+
+	// A smaller window pushes the panel up in the same layout, so the room is by where its select ends up.
+	TEST_F(UiOverlayComponentsTest, AMenuOpenInAPanelTakesItsRoomFromWhereThePanelMovesTo) {
+		std::vector<SelectOption> many;
+		for (int option = 0; option < 60; ++option) {
+			many.push_back({.label = std::to_string(option), .value = std::to_string(option)});
+		}
+		Ref<Rectangle> panel = root.get()->openOverlay<Rectangle>(
+			{.size = {300.0F, 60.0F}}, {.kind = OverlayKind::Panel, .placement = Absolute{.at = {100.0F, 500.0F}, .margin = 8.0F}}
+		);
+		Ref<Select> select = panel.addChild<Select>({.options = many});
+		click(middleOf(*select.get()));
+		const Menu* menu = select.get()->getMenu().get();
+		ASSERT_NE(menu, nullptr);
+		EXPECT_EQ(menu->screenBounds().y, 8.0F);
+		EXPECT_EQ(menu->screenBounds().bottom(), 496.0F); // above the select, by the gap
+		context.setViewport({800.0F, 400.0F});
+		context.layout();
+		EXPECT_EQ(select.get()->screenBounds().y, 332.0F);
+		EXPECT_EQ(menu->screenBounds().y, 8.0F);
+		EXPECT_EQ(menu->screenBounds().bottom(), 328.0F);
 	}
 
 	// A press outside closes the menu and goes no further, so a press on its own button toggles it shut.

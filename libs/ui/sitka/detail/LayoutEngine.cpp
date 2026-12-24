@@ -123,7 +123,8 @@ namespace sitka::detail {
 			return clampAxis(value, node.minSpec.width, node.maxSpec.width, parentBox.x, outside.x);
 		};
 		const auto clampHeight = [&](float value) {
-			return clampAxis(value, node.minSpec.height, node.maxSpec.height, parentBox.y, outside.y);
+			const float clamped = clampAxis(value, node.minSpec.height, node.maxSpec.height, parentBox.y, outside.y);
+			return node.roomHeight ? std::min(clamped, *node.roomHeight) : clamped;
 		};
 		std::optional<float> resolvedWidth = width ? width : boxSize(node.sizeSpec.width, parentBox.x, outside.x);
 		std::optional<float> resolvedHeight = height ? height : boxSize(node.sizeSpec.height, parentBox.y, outside.y);

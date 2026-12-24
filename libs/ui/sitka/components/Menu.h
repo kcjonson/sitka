@@ -5,7 +5,8 @@
 // a disabled one dims and can't be chosen, a selected one takes the active wash. The rows are one
 // focus group, wrapping, so the arrows move along them. Choosing an item closes the menu, then calls
 // its onSelect. Menu::open opens one as a menu overlay beside its opener, focus on its selected item
-// or its first; Select, DropdownButton and ContextMenu are built on it.
+// or its first; a list longer than the room it has there scrolls, and the arrows bring the row they
+// reach into view. Select, DropdownButton and ContextMenu are built on it.
 
 #include "sitka/Overlay.h"
 #include "sitka/components/Control.h"

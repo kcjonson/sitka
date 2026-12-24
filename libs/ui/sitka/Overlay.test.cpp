@@ -167,6 +167,16 @@ namespace sitka {
 		EXPECT_EQ(place({100.0F, 100.0F, 50.0F, 20.0F}, {900.0F, 50.0F}, kScreen, {}).x, 8.0F);
 	}
 
+	TEST_F(UiOverlayTest, TheRoomForAnOverlayIsTheTallerSideOfItsAnchorOrTheWholeFrameWhereThatKeepsItOff) {
+		const cedar::Rect low{100.0F, 400.0F, 50.0F, 20.0F};
+		EXPECT_EQ(roomFor(low, kScreen, {}), 388.0F); // above it, less the gap and the margin
+		EXPECT_EQ(place(low, {200.0F, 388.0F}, kScreen, {}).y, 8.0F);
+		EXPECT_EQ(roomFor({100.0F, 100.5F, 50.0F, 20.0F}, kScreen, {}), 467.0F); // below it, in whole px
+		EXPECT_EQ(roomFor(low, kScreen, {.side = Side::Right}), 584.0F);
+		EXPECT_EQ(roomFor(low, kScreen, {.point = cedar::Vec2{0.0F, 0.0F}}), 584.0F);
+		EXPECT_EQ(roomFor({0.0F, 50.0F, 800.0F, 500.0F}, kScreen, {}), 584.0F); // too little either side
+	}
+
 	// --- Dismissal (R9.13) ---
 
 	TEST_F(UiOverlayTest, AnOutsidePressClosesAMenuAndIsConsumedUnlessItIsSecondaryOrOnATrigger) {

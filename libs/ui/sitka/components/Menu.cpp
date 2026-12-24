@@ -73,6 +73,7 @@ namespace sitka {
 	}
 
 	void Menu::opened(int player) {
+		setOverflow(Overflow::Scroll);
 		appear = fadeIn(*this);
 		focusItem(player);
 	}
