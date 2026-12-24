@@ -739,7 +739,8 @@ namespace sitka::detail {
 		}
 	}
 
-	// Each scroller above it, innermost first, scrolls the least that brings its box into view.
+	// Each scroller above it, innermost first, scrolls the least that brings its box into view, clear of
+	// the scroller's padding, where its focus ring draws.
 	void FocusManager::scrollIntoView(Component& target) {
 		for (Component* node = find(target.parentId); node != nullptr; node = find(node->parentId)) {
 			if (node->overflow != Overflow::Scroll) {
@@ -751,12 +752,15 @@ namespace sitka::detail {
 			const cedar::Vec2 b = node->screenToLocal({box.right(), box.bottom()});
 			const cedar::Vec2 first = glm::min(a, b);
 			const cedar::Vec2 last = glm::max(a, b);
+			const Edges&	  padding = node->layout.padding;
+			const cedar::Vec2 from{padding.left, padding.top};
+			const cedar::Vec2 to = node->size - cedar::Vec2{padding.right, padding.bottom};
 			cedar::Vec2		  delta{0.0F, 0.0F};
 			for (int axis = 0; axis < 2; ++axis) {
-				if (first[axis] < 0.0F) {
-					delta[axis] = first[axis];
-				} else if (last[axis] > node->size[axis]) {
-					delta[axis] = std::min(last[axis] - node->size[axis], first[axis]);
+				if (first[axis] < from[axis]) {
+					delta[axis] = first[axis] - from[axis];
+				} else if (last[axis] > to[axis]) {
+					delta[axis] = std::min(last[axis] - to[axis], first[axis] - from[axis]);
 				}
 			}
 			node->scrollBy(delta);

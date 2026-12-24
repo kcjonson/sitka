@@ -229,7 +229,7 @@ namespace sitka {
 		EXPECT_TRUE(menu->showsScrollbar());
 		const auto inView = [&](std::size_t index) {
 			const cedar::Rect row = menu->row(index).get()->screenBounds();
-			return row.y >= box.y && row.bottom() <= box.bottom();
+			return row.y >= box.y + 4.0F && row.bottom() <= box.bottom() - 4.0F; // off the padding, where a focus ring draws
 		};
 		EXPECT_TRUE(inView(30)); // the chosen one, which has the focus
 		EXPECT_FALSE(inView(0));
