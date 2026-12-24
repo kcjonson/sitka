@@ -288,11 +288,16 @@ namespace sitka {
 		bool						  changed = hoverStale;
 		arrangeDirty(moved);
 		changed = refreshGeometry() || changed;
-		if (limitOverlays()) {
-			arrangeDirty(moved);
-		}
 		placeOverlays();
 		changed = refreshGeometry() || changed;
+		// By where their openers are now, which may be in an entry just placed.
+		if (limitOverlays()) {
+			arrangeDirty(moved);
+			refreshGeometry();
+			placeOverlays();
+			refreshGeometry();
+			changed = true;
+		}
 		if (orderDirty) {
 			buildOrder();
 			orderDirty = false;

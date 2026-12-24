@@ -262,6 +262,28 @@ namespace sitka {
 		EXPECT_GE(menu->screenBounds().y, 8.0F);
 	}
 
+	// A smaller window pushes the panel up in the same layout, so the room is by where its select ends up.
+	TEST_F(UiOverlayComponentsTest, AMenuOpenInAPanelTakesItsRoomFromWhereThePanelMovesTo) {
+		std::vector<SelectOption> many;
+		for (int option = 0; option < 60; ++option) {
+			many.push_back({.label = std::to_string(option), .value = std::to_string(option)});
+		}
+		Ref<Rectangle> panel = root.get()->openOverlay<Rectangle>(
+			{.size = {300.0F, 60.0F}}, {.kind = OverlayKind::Panel, .placement = Absolute{.at = {100.0F, 500.0F}, .margin = 8.0F}}
+		);
+		Ref<Select> select = panel.addChild<Select>({.options = many});
+		click(middleOf(*select.get()));
+		const Menu* menu = select.get()->getMenu().get();
+		ASSERT_NE(menu, nullptr);
+		EXPECT_EQ(menu->screenBounds().y, 8.0F);
+		EXPECT_EQ(menu->screenBounds().bottom(), 496.0F); // above the select, by the gap
+		context.setViewport({800.0F, 400.0F});
+		context.layout();
+		EXPECT_EQ(select.get()->screenBounds().y, 332.0F);
+		EXPECT_EQ(menu->screenBounds().y, 8.0F);
+		EXPECT_EQ(menu->screenBounds().bottom(), 328.0F);
+	}
+
 	// A press outside closes the menu and goes no further, so a press on its own button toggles it shut.
 	TEST_F(UiOverlayComponentsTest, APressOutsideAMenuClosesItAndIsSpent) {
 		int					presses = 0;
