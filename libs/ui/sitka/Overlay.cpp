@@ -1,10 +1,13 @@
 #include "sitka/Overlay.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace sitka {
 
 	namespace {
+		constexpr float kLeastRoom = 96.0F; // about three menu rows
+
 		// Where the content starts along an edge of `length` from `start`, aligned within it.
 		float aligned(Align align, float start, float length, float extent) {
 			switch (align) {
@@ -82,6 +85,18 @@ namespace sitka {
 		rect.x = clamped(rect.x, rect.width, viewport.x, viewport.right(), placement.margin);
 		rect.y = clamped(rect.y, rect.height, viewport.y, viewport.bottom(), placement.margin);
 		return rect;
+	}
+
+	// In whole px, so `place` finds that content of just this height fits.
+	float roomFor(const cedar::Rect& anchor, const cedar::Rect& viewport, const Anchored& placement) {
+		const float whole = std::floor(std::max(viewport.height - (placement.margin * 2.0F), 0.0F));
+		if (placement.point || placement.side == Side::Left || placement.side == Side::Right) {
+			return whole;
+		}
+		const float below = viewport.bottom() - placement.margin - (anchor.bottom() + placement.gap);
+		const float above = anchor.y - placement.gap - (viewport.y + placement.margin);
+		const float room = std::floor(std::max(below, above));
+		return room < kLeastRoom ? whole : std::min(room, whole);
 	}
 
 } // namespace sitka

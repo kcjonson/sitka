@@ -286,22 +286,11 @@ namespace sitka {
 		const Registry::DispatchScope scope(registry);
 		std::vector<ComponentId>	  moved;
 		bool						  changed = hoverStale;
-		if (!dirtyBoundaries.empty()) {
-			detail::LayoutEngine		   engine(registry, moved);
-			const std::vector<ComponentId> boundaries = std::exchange(dirtyBoundaries, {});
-			for (const ComponentId boundaryId : boundaries) {
-				Component* boundary = registry.find(boundaryId);
-				if (boundary == nullptr || !boundary->layoutDirty) {
-					continue;
-				}
-				if (!boundary->parentId.valid()) {
-					placeRoot(*boundary);
-				}
-				engine.arrange(*boundary);
-			}
-			geometryDirty = true;
-		}
+		arrangeDirty(moved);
 		changed = refreshGeometry() || changed;
+		if (limitOverlays()) {
+			arrangeDirty(moved);
+		}
 		placeOverlays();
 		changed = refreshGeometry() || changed;
 		if (orderDirty) {
@@ -322,6 +311,25 @@ namespace sitka {
 			dispatcher->hoverAgain();
 			drags->afterLayout();
 		}
+	}
+
+	void Context::arrangeDirty(std::vector<ComponentId>& moved) {
+		if (dirtyBoundaries.empty()) {
+			return;
+		}
+		detail::LayoutEngine		   engine(registry, moved);
+		const std::vector<ComponentId> boundaries = std::exchange(dirtyBoundaries, {});
+		for (const ComponentId boundaryId : boundaries) {
+			Component* boundary = registry.find(boundaryId);
+			if (boundary == nullptr || !boundary->layoutDirty) {
+				continue;
+			}
+			if (!boundary->parentId.valid()) {
+				placeRoot(*boundary);
+			}
+			engine.arrange(*boundary);
+		}
+		geometryDirty = true;
 	}
 
 	bool Context::refreshGeometry() {
@@ -706,6 +714,34 @@ namespace sitka {
 		return ids;
 	}
 
+	cedar::Rect Context::anchorOf(const Component& opener, const Anchored& placement) {
+		if (!placement.point) {
+			return opener.screenBounds();
+		}
+		const cedar::Vec2 point = opener.localToScreen(*placement.point);
+		return {point.x, point.y, 0.0F, 0.0F};
+	}
+
+	bool Context::limitOverlays() {
+		const cedar::Rect screen = getFrame();
+		bool			  limited = false;
+		for (const OverlayEntry& open : overlayStack) {
+			Component*		 entry = registry.find(open.id);
+			const Component* opener = registry.find(open.opener);
+			const auto*		 anchored = std::get_if<Anchored>(&open.options.placement);
+			if (entry == nullptr || opener == nullptr || anchored == nullptr || entry->overflow != Overflow::Scroll || !entry->isShown()) {
+				continue;
+			}
+			const float room = std::max(roomFor(anchorOf(*opener, *anchored), screen, *anchored) - entry->margin.vertical(), 0.0F);
+			if (entry->roomHeight != room) {
+				entry->roomHeight = room;
+				entry->layoutChanged(true);
+				limited = true;
+			}
+		}
+		return limited;
+	}
+
 	// After the layout: an anchored overlay where placement puts it against its origin on screen,
 	// converted to its opener's child space (inside its scroll); an absolute one at its screen point,
 	// which is its own space, or over the frame. The frame is what anchored and margined ones keep inside.
@@ -720,12 +756,7 @@ namespace sitka {
 			const cedar::Vec2 size = entry->size + entry->margin.total();
 			cedar::Vec2		  at{0.0F, 0.0F};
 			if (const auto* anchored = std::get_if<Anchored>(&open.options.placement)) {
-				cedar::Rect origin = opener->screenBounds();
-				if (anchored->point) {
-					const cedar::Vec2 point = opener->localToScreen(*anchored->point);
-					origin = {point.x, point.y, 0.0F, 0.0F};
-				}
-				const cedar::Rect rect = place(origin, size, screen, *anchored);
+				const cedar::Rect rect = place(anchorOf(*opener, *anchored), size, screen, *anchored);
 				at = opener->screenToLocal({rect.x, rect.y}) + opener->scroll;
 			} else if (const auto& absolute = std::get<Absolute>(open.options.placement); !absolute.cover) {
 				at = absolute.at;

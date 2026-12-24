@@ -957,6 +957,11 @@ Decided 2026-10-30, closing the review of the spec.
   at the end of its range too, while that scroller has any range on the axis
   the wheel turns. When Shift turns it to an axis the scroller lacks, it goes
   to the innermost one under the pointer that can move (2026-12-22).
+- **A menu longer than its room** (2026-12-23) scrolls. An anchored overlay
+  whose overflow is Scroll, as every menu's is once open, is laid out no taller
+  than the taller of the spaces above and below its opener, so it stays off it.
+  Beside its opener, or at a point, it has the frame's height. With under 96 px
+  both above and below it has the frame's height too, over its opener.
 - **Ink extent (R8.8):** taken. A shadow or glow drawn past a component's
   box is ink, not overflow, so the lint doesn't flag it.
 - **Snapshot fields (R13.11):** the tree snapshot's field names are the same

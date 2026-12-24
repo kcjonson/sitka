@@ -524,6 +524,7 @@ namespace sitka {
 		bool						pressed = false;
 		bool						overlayTrigger = false;
 		std::optional<OverlayKind>	overlayKind; // a stack entry's
+		std::optional<float>		roomHeight;	 // the tallest its placement lets it be, margins out
 		int							slot = 0;
 		bool						detached = false; // an Absolute overlay: in screen space, apart from its opener
 		TooltipOpener				tooltip;

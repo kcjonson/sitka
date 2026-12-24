@@ -48,7 +48,8 @@ namespace sitka {
 	// From an origin, moving with it (R3.8): on `side` of the opener's box, or of `point` in the
 	// opener's space, `gap` px off it and aligned along it; flipped to the opposite side when that
 	// side overflows the frame, then kept `margin` px inside it (R12.30). It follows the opener as
-	// that scrolls, moves or turns, under the opener's transform and opacity.
+	// that scrolls, moves or turns, under the opener's transform and opacity. One whose overflow is
+	// Scroll is no taller than roomFor, and scrolls what doesn't fit.
 	struct Anchored {
 		Side					   side = Side::Below;
 		Align					   align = Align::Start;
@@ -77,5 +78,10 @@ namespace sitka {
 
 	// R12.30: the screen rect for content of `size` against `anchor`, both in viewport px.
 	cedar::Rect place(const cedar::Rect& anchor, cedar::Vec2 size, const cedar::Rect& viewport, const Anchored& placement);
+
+	// The tallest content `place` keeps off the anchor: the taller of the spaces above and below it, or
+	// the viewport's height, less its margins, for one beside the anchor or at a point. Where neither
+	// space is worth scrolling in it's the viewport's height too, over the anchor.
+	float roomFor(const cedar::Rect& anchor, const cedar::Rect& viewport, const Anchored& placement);
 
 } // namespace sitka
