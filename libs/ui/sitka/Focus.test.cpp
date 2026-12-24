@@ -451,6 +451,33 @@ namespace sitka {
 		EXPECT_FLOAT_EQ(list.get()->getScroll().y, 0.0F);
 	}
 
+	TEST_F(UiFocusTest, FocusInAnOverlayScrollsTheOverlayAndNotWhatItsOpenerIsIn) {
+		const Layout		 column{.display = Display::Flex, .flexDirection = FlexDirection::Column};
+		const Ref<Component> list =
+			root.addChild<Component>({.id = "list", .size = {100.0F, 100.0F}, .layout = column, .overflow = Overflow::Scroll});
+		std::vector<Ref<Component>> rows;
+		for (int i = 0; i < 10; ++i) {
+			rows.push_back(list.addChild<Component>({.id = "row" + std::to_string(i), .size = {100.0F, 40.0F}, .focusable = true}));
+		}
+		context.layout();
+		list.get()->scrollTo({0.0F, 60.0F});
+		const Ref<Component> menu = rows[3].get()->openOverlay<Component>(
+			{.id = "menu", .size = {100.0F, 80.0F}, .layout = column, .overflow = Overflow::Scroll}, {.kind = OverlayKind::Menu}
+		);
+		for (int i = 0; i < 5; ++i) {
+			menu.addChild<Component>({.id = "item" + std::to_string(i), .size = {100.0F, 40.0F}, .focusable = true});
+		}
+		context.layout();
+		context.find(menu.get()->getChildren().front())->focus();
+		for (int i = 0; i < 4; ++i) {
+			context.focusNext();
+			context.layout();
+		}
+		EXPECT_EQ(focusedId(), "item4");
+		EXPECT_FLOAT_EQ(menu.get()->getScroll().y, 120.0F); // item 4's bottom, 200, at the view's 80
+		EXPECT_FLOAT_EQ(list.get()->getScroll().y, 60.0F);
+	}
+
 	// --- Keyed children ---
 
 	TEST_F(UiFocusTest, ReconciledChildrenKeepTheirComponentsAndFocus) {

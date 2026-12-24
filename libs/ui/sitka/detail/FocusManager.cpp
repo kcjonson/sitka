@@ -740,9 +740,14 @@ namespace sitka::detail {
 	}
 
 	// Each scroller above it, innermost first, scrolls the least that brings its box into view, clear of
-	// the scroller's padding, where its focus ring draws.
+	// the scroller's padding, where its focus ring draws. An overlay's is the last: its opener's scrollers
+	// don't clip it, and scrolling them would only move it.
 	void FocusManager::scrollIntoView(Component& target) {
-		for (Component* node = find(target.parentId); node != nullptr; node = find(node->parentId)) {
+		for (Component* node = &target; !node->isOverlay();) {
+			node = find(node->parentId);
+			if (node == nullptr) {
+				return;
+			}
 			if (node->overflow != Overflow::Scroll) {
 				continue;
 			}
