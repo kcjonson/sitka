@@ -186,6 +186,35 @@ namespace sitka {
 		EXPECT_EQ(nodes[1]["state"]["selected"], false);
 	}
 
+	// The box draws a dash, the tick, or neither, and a press takes an indeterminate one to a tick.
+	TEST_F(UiControlsTest, AnIndeterminateCheckboxDrawsADashUntilAPress) {
+		std::vector<bool> changes;
+		Ref<Checkbox>	  box =
+			root.addChild<Checkbox>({.label = "Coats", .indeterminate = true, .onChange = [&](bool on) { changes.push_back(on); }});
+		const auto marks = [&] {
+			const Component&  square = *context.find(box.get()->getChildren().front());
+			std::vector<bool> shown;
+			for (const ComponentId mark : square.getChildren()) {
+				shown.push_back(context.find(mark)->isVisible());
+			}
+			return shown;
+		};
+		context.layout();
+		EXPECT_EQ(marks(), (std::vector<bool>{false, false, true}));
+		EXPECT_FALSE(box.get()->isChecked());
+		EXPECT_EQ(snapshot()[0]["state"]["indeterminate"], true);
+
+		click(middleOf(*box.get()));
+		EXPECT_EQ(marks(), (std::vector<bool>{true, true, false}));
+		EXPECT_FALSE(box.get()->isIndeterminate());
+		EXPECT_EQ(changes, std::vector<bool>{true});
+
+		box.get()->setIndeterminate(true);
+		EXPECT_EQ(marks(), (std::vector<bool>{false, false, true})) << "whether it is checked or not";
+		EXPECT_TRUE(box.get()->isChecked());
+		EXPECT_EQ(changes, std::vector<bool>{true}) << "setting it calls nothing";
+	}
+
 	// The knob eases over motion.duration.fast, 100 ms in ui's tokens, and snaps under reduced motion.
 	TEST_F(UiControlsTest, AToggleKnobSlidesThroughTheAnimator) {
 		Ref<Toggle> toggle = root.addChild<Toggle>({.label = "Music"});
