@@ -510,7 +510,7 @@ namespace sitka {
 		cedar::Vec2					scroll{0.0F, 0.0F};
 		cedar::Vec2					scrollMax{0.0F, 0.0F};
 		std::int32_t				key = 0;
-		std::int32_t				lastKey = 0; // the highest key in its subtree, which a scrollbar draws at
+		std::int32_t				lastKey = 0; // the highest key in its subtree and slot, which a scrollbar draws at
 		float						effectiveOpacity = 1.0F;
 		float						fade = 1.0F;
 		bool						visible = true;

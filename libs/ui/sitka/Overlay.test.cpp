@@ -108,6 +108,23 @@ namespace sitka {
 		EXPECT_EQ(idAt({140.0F, 200.0F}), "menu");
 	}
 
+	TEST_F(UiOverlayTest, AnOverlayOpenedInAScrollerIsOverItsScrollbar) {
+		const Ref<Component> list = root.addChild<Component>({.id = "list", .size = {100.0F, 100.0F}, .overflow = Overflow::Scroll});
+		const Ref<Rectangle> row = list.addChild<Rectangle>(box("row", 0.0F, 0.0F, 100.0F, 400.0F));
+		context.layout();
+		bool onScrollbar = false;
+		context.hitTest({95.0F, 50.0F}, &onScrollbar);
+		EXPECT_TRUE(onScrollbar);
+
+		row.get()->openOverlay<Rectangle>({.id = "dialog"}, {.kind = OverlayKind::Dialog, .placement = Absolute{.cover = true}});
+		context.layout();
+		EXPECT_EQ(idAt({50.0F, 50.0F}), "dialog");
+		onScrollbar = false;
+		context.hitTest({95.0F, 50.0F}, &onScrollbar);
+		EXPECT_FALSE(onScrollbar);
+		EXPECT_EQ(idAt({95.0F, 50.0F}), "dialog");
+	}
+
 	// --- Anchored and absolute ---
 
 	// An anchored overlay follows its origin as the list scrolls and moves; an absolute one stays put.

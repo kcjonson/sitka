@@ -454,10 +454,11 @@ namespace sitka {
 			component->lastKey = component->key;
 			++rank;
 		}
-		// Each component's last key is its subtree's highest, children after parents in reverse.
+		// Each component's last key is its subtree's highest, children after parents in reverse, less an
+		// overlay or a ghost under it: those are in slots of their own, over its scrollbar.
 		for (auto it = order.rbegin(); it != order.rend(); ++it) {
 			const Component* component = registry.find(*it);
-			if (Component* parentNode = registry.find(component->parentId)) {
+			if (Component* parentNode = registry.find(component->parentId); parentNode != nullptr && parentNode->slot == component->slot) {
 				parentNode->lastKey = std::max(parentNode->lastKey, component->lastKey);
 			}
 		}
