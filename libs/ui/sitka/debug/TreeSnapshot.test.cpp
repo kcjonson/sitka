@@ -74,6 +74,30 @@ namespace sitka {
 		EXPECT_GT(rect["key"].get<int>(), text["key"].get<int>()); // the zIndex lifts it over the text after it
 	}
 
+	TEST(UiTreeSnapshotTest, NothingUnderAHiddenComponentIsVisible) {
+		Context context(kViewport);
+		for (const char* id : {"shown", "faded", "hidden", "undisplayed"}) {
+			context.root().addChild<Component>({.id = id}).addChild<Component>({}).addChild<Component>({});
+		}
+		const std::vector<ComponentId> panels = context.root().get()->getChildren();
+		context.find(panels[1])->setStyle({.opacity = 0.0F});
+		context.find(panels[2])->setVisible(false);
+		context.find(panels[3])->setLayout({.display = Display::None});
+		context.layout();
+
+		const nlohmann::json  tree = nlohmann::json::parse(treeJson(&context, "game", kViewport));
+		const nlohmann::json& nodes = tree["roots"][0]["children"];
+		ASSERT_EQ(nodes.size(), 4U);
+		for (const nlohmann::json& panel : nodes) {
+			const bool			  visible = panel["id"] == "shown" || panel["id"] == "faded";
+			const nlohmann::json& child = panel["children"][0];
+			EXPECT_EQ(panel["visible"], visible) << panel["id"];
+			EXPECT_EQ(child["visible"], visible) << panel["id"];
+			EXPECT_EQ(child["children"][0]["visible"], visible) << panel["id"];
+			EXPECT_EQ(child["opacity"], panel["id"] == "shown" ? 1.0F : 0.0F) << panel["id"];
+		}
+	}
+
 	TEST(UiTreeSnapshotTest, ABadIdIsReplacedNotThrown) {
 		Context context(kViewport);
 		context.root().addChild<Component>({.id = "bad\xff", .size = {1.0F, 1.0F}});

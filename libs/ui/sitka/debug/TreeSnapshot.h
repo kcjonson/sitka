@@ -9,7 +9,8 @@
 //   bounds        the box in the parent's space; screenBounds the box in the viewport, transformed
 //   margin        per side
 //   zIndex        its own, null when unset; isolation; key, its draw key, the paint order
-//   visible, enabled, opacity (effective), clip (effective, null for none), contentOffset, transform
+//   visible       shown and under no hidden ancestor; a faded node still is, its opacity 0
+//   enabled, opacity (effective), clip (effective, null for none), contentOffset, transform
 //   focusable, pointerEvents (its own, resolved), handlesPointer, state (hovered and pressed; the
 //                 rest come with focus), value
 //   dragSource    the kind a drag source carries, null on anything else; dropTarget, a bool
