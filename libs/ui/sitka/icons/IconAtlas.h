@@ -17,11 +17,11 @@ namespace sitka {
 
 	class IconAtlas {
 	  public:
-		// One icon's cell, which spans the icon's square and the field's padding around it.
+		// What an icon draws from its cell: its square and the field's padding around it.
 		struct Glyph {
 			glm::vec2 uvMin;	   // bottom-left, as the renderer's text atlases have it
 			glm::vec2 uvMax;	   // top-right
-			float	  padding = 0; // how far the cell reaches past the icon's square on each side, in icon sizes
+			float	  padding = 0; // how far the quad reaches past the icon's square on each side, in icon sizes
 		};
 
 		// Null with `error` set if the PNG or the JSON doesn't decode, or a name has no glyph.

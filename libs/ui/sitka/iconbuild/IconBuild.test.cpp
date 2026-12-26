@@ -169,9 +169,9 @@ TEST(IconAtlas, BuildsOneCellAnIconInNameOrder) {
 	EXPECT_EQ(json["atlas"]["yOrigin"], "top");
 	ASSERT_EQ(json["glyphs"].size(), 4U);
 	EXPECT_EQ(json["glyphs"][3]["unicode"], kFirstCodepoint + 3);
-	EXPECT_EQ(json["glyphs"][3]["atlasBounds"]["left"], 48);
-	EXPECT_EQ(json["glyphs"][3]["atlasBounds"]["bottom"], 96);
-	EXPECT_DOUBLE_EQ(json["glyphs"][3]["planeBounds"]["left"].get<double>(), -0.1);
+	EXPECT_EQ(json["glyphs"][3]["atlasBounds"]["left"], 48.5);
+	EXPECT_EQ(json["glyphs"][3]["atlasBounds"]["bottom"], 95.5);
+	EXPECT_DOUBLE_EQ(json["glyphs"][3]["planeBounds"]["left"].get<double>(), -0.0875);
 }
 
 TEST(IconAtlas, ABrokenIconFailsTheWholeBuild) {

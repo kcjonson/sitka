@@ -116,8 +116,10 @@ namespace sitka::iconbuild {
 		}
 
 		std::string jsonOf(const BuiltAtlas& atlas, const AtlasOptions& options) {
-			const double		   emPx = options.cellSize - options.distanceRange;
-			const double		   pad = options.distanceRange * 0.5 / emPx;
+			const double emPx = options.cellSize - options.distanceRange;
+			// Half a texel in from the cell on every side, so linear filtering at a quad's edge stays
+			// off the next cell; the plane shrinks with it, which keeps the icon's size and place.
+			const double		   pad = (options.distanceRange * 0.5 - 0.5) / emPx;
 			nlohmann::ordered_json glyphs = nlohmann::ordered_json::array();
 			for (const BuiltIcon& icon : atlas.icons) {
 				glyphs.push_back({
@@ -125,7 +127,10 @@ namespace sitka::iconbuild {
 					{"advance", 1},
 					{"planeBounds", {{"left", -pad}, {"bottom", -pad}, {"right", 1.0 + pad}, {"top", 1.0 + pad}}},
 					{"atlasBounds",
-					 {{"left", icon.x}, {"bottom", icon.y + options.cellSize}, {"right", icon.x + options.cellSize}, {"top", icon.y}}},
+					 {{"left", icon.x + 0.5},
+					  {"bottom", icon.y + options.cellSize - 0.5},
+					  {"right", icon.x + options.cellSize - 0.5},
+					  {"top", icon.y + 0.5}}},
 				});
 			}
 			const nlohmann::ordered_json json = {

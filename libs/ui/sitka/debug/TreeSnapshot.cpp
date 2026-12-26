@@ -59,11 +59,12 @@ namespace sitka {
 		}
 
 		// The common fields, then the type's own; opacity is the effective value the walk computes, as
-		// of the last frame drawn, so it reads from the parent's.
-		nlohmann::json node(const Context& context, const Component& component, float parentOpacity) {
+		// of the last frame drawn, so it reads from the parent's. Visible is shown and under no hidden ancestor.
+		nlohmann::json node(const Context& context, const Component& component, float parentOpacity, bool parentVisible) {
 			const float opacity = component.isShown() ? parentOpacity * component.getStyle().opacity.value_or(1.0F) * component.getFade() *
 															component.stateOpacity()
 													  : 0.0F;
+			const bool	visible = parentVisible && component.isShown();
 			nlohmann::json out;
 			out["id"] = component.getId().empty() ? nlohmann::json(nullptr) : nlohmann::json(component.getId());
 			out["type"] = component.typeName();
@@ -78,7 +79,7 @@ namespace sitka {
 			out["overlay"] = overlay ? nlohmann::json(overlayKindName(*overlay)) : nlohmann::json(nullptr);
 			out["slot"] = component.paintSlot();
 			out["key"] = component.isShown() ? nlohmann::json(component.drawKey()) : nlohmann::json(nullptr);
-			out["visible"] = component.isVisible();
+			out["visible"] = visible;
 			out["enabled"] = component.isEnabled();
 			out["opacity"] = opacity;
 			const std::optional<cedar::Rect>& clip = component.getClip();
@@ -123,7 +124,7 @@ namespace sitka {
 			nlohmann::json children = nlohmann::json::array();
 			for (const ComponentId childId : component.getChildren()) {
 				if (const Component* child = context.find(childId)) {
-					children.push_back(node(context, *child, opacity));
+					children.push_back(node(context, *child, opacity, visible));
 				}
 			}
 			out["children"] = std::move(children);
@@ -170,7 +171,7 @@ namespace sitka {
 		if (context != nullptr) {
 			for (const ComponentId rootId : context->getRoots()) {
 				if (const Component* root = context->find(rootId)) {
-					roots.push_back(node(*context, *root, 1.0F));
+					roots.push_back(node(*context, *root, 1.0F, true));
 				}
 			}
 		}
