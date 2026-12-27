@@ -7,6 +7,12 @@
 // V through the scene's clipboard) and with the pointer (press to place the caret, drag to select).
 // Up and down are left to directional focus; Enter calls onSubmit. Each edit calls onChange. Its
 // theme style is sitka::styles::textInput.
+//
+// With selectAllOnFocus, gaining focus by key, code or pointer selects all the text, so typing
+// replaces it, and losing focus drops the selection. The press that gives focus keeps everything
+// selected until it travels past kDragThreshold, when it selects from where it landed, as any drag
+// does; a press while focused places the caret. setText while everything is selected leaves the new
+// text all selected.
 
 #include "sitka/components/Control.h"
 #include "sitka/components/TextEditor.h"
@@ -24,6 +30,7 @@ namespace sitka {
 			std::string								text;
 			std::string								placeholder;
 			std::size_t								maxLength = 0; // characters; 0: no limit
+			bool									selectAllOnFocus = false;
 			std::function<void(const std::string&)> onChange;
 			std::function<void(const std::string&)> onSubmit;
 		};
@@ -31,7 +38,8 @@ namespace sitka {
 		explicit TextInput(const Args& args);
 
 		[[nodiscard]] const std::string& getText() const { return editor.text(); }
-		// Replaces the text without calling onChange.
+		// Replaces the text without calling onChange, the caret at the end and nothing selected, but for
+		// selectAllOnFocus.
 		void							setText(std::string value);
 		[[nodiscard]] const TextEditor& getEditor() const { return editor; }
 		void							setStyle(const Style& declared) override;
@@ -45,12 +53,15 @@ namespace sitka {
 		void render() override;
 		void handlePointer(PointerEvent& event) override;
 		void handleKey(KeyEvent& event) override;
+		void onInteractionChanged(const InteractionState& previous) override;
 
 	  private:
 		[[nodiscard]] float		  widthOf(std::size_t bytes) const;
 		[[nodiscard]] std::size_t offsetAt(float x) const;
-		void					  edited(bool changed);
-		void					  show();
+		// The press that gave focus is still held and hasn't become a drag.
+		[[nodiscard]] bool inFocusingPress() const { return pressGaveFocus && hasPointerCapture(); }
+		void			   edited(bool changed);
+		void			   show();
 
 		TextEditor								editor;
 		std::string								placeholder;
@@ -58,6 +69,10 @@ namespace sitka {
 		std::function<void(const std::string&)> onSubmit;
 		float									scroll = 0.0F; // px the text is moved left to keep the caret in view
 		bool									caretShown = false;
+		bool									selectAllOnFocus;
+		bool									pressGaveFocus = false;
+		cedar::Vec2								pressAt{0.0F, 0.0F}; // in the ui's px
+		std::size_t								pressOffset = 0;
 		Ref<Component>							field;
 		Ref<Rectangle>							selectionBox;
 		Ref<Text>								shownText;

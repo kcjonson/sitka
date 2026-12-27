@@ -1,6 +1,7 @@
 #include "sitka/components/TextInput.h"
 
 #include "sitka/Context.h"
+#include "sitka/Drag.h"
 #include "sitka/detail/Snapshot.h"
 #include "sitka/theme/Tokens.h"
 #include "sitka/theme/Variants.h"
@@ -10,6 +11,7 @@
 #include <cedar/utils/Utf8.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace sitka {
 
@@ -27,7 +29,8 @@ namespace sitka {
 		: editor(args.text, args.maxLength),
 		  placeholder(args.placeholder),
 		  onChange(args.onChange),
-		  onSubmit(args.onSubmit) {}
+		  onSubmit(args.onSubmit),
+		  selectAllOnFocus(args.selectAllOnFocus) {}
 
 	void TextInput::describe(nlohmann::json& node) const {
 		Control::describe(node);
@@ -68,7 +71,12 @@ namespace sitka {
 	}
 
 	void TextInput::setText(std::string value) {
+		const bool allSelected =
+			selectAllOnFocus && editor.hasSelection() && editor.selection() == std::pair(std::size_t{0}, editor.text().size());
 		editor.setText(std::move(value));
+		if (allSelected) {
+			editor.selectAll();
+		}
 		scroll = 0.0F;
 		show();
 	}
@@ -127,10 +135,11 @@ namespace sitka {
 			 .fontWeight = style.fontWeight,
 		 };
 
-		// Scroll so the caret stays inside the field, once layout has given the field a width.
+		// Scroll so the caret stays inside the field, once layout has given the field a width. Not under
+		// the press that gave focus, which may yet drag from the character it landed on.
 		const float visible = field.get()->getSize().x;
 		float		caretX = widthOf(editor.caret()) - scroll;
-		if (visible > 0.0F) {
+		if (visible > 0.0F && !inFocusingPress()) {
 			if (caretX < 0.0F) {
 				scroll += caretX;
 			} else if (caretX > visible - kCaretWidth) {
@@ -171,6 +180,20 @@ namespace sitka {
 		Control::render();
 	}
 
+	// A press reaches handlePointer before it moves focus, so this comes after it placed the caret.
+	void TextInput::onInteractionChanged(const InteractionState& previous) {
+		if (!selectAllOnFocus || isFocused() == previous.focused) {
+			return;
+		}
+		if (isFocused()) {
+			pressGaveFocus = hasPointerCapture();
+			editor.selectAll();
+		} else {
+			editor.moveTo(editor.caret(), false);
+		}
+		show();
+	}
+
 	void TextInput::handlePointer(PointerEvent& event) {
 		const Component* area = field.get();
 		if (area == nullptr || !isEnabledInTree()) {
@@ -180,14 +203,29 @@ namespace sitka {
 		if (event.type == PointerEvent::Type::Down && event.button == sitka::MouseButton::Left) {
 			capturePointer();
 			editor.moveTo(offsetAt(x), (event.mods & sitka::ModShift) != 0);
+			pressGaveFocus = false;
+			pressAt = event.screen;
+			pressOffset = editor.caret();
 			show();
 			event.consume();
 		} else if (event.type == PointerEvent::Type::Move && hasPointerCapture()) {
+			event.consume();
+			if (inFocusingPress()) {
+				const cedar::Vec2 travel = event.screen - pressAt;
+				if (travel.x * travel.x + travel.y * travel.y <= kDragThreshold * kDragThreshold) {
+					return;
+				}
+				pressGaveFocus = false;
+				editor.moveTo(pressOffset, false);
+			}
 			editor.moveTo(offsetAt(x), true);
 			show();
-			event.consume();
 		} else if (event.type == PointerEvent::Type::Up && hasPointerCapture()) {
 			releasePointer();
+			if (pressGaveFocus) {
+				pressGaveFocus = false;
+				show();
+			}
 			event.consume();
 		}
 	}
