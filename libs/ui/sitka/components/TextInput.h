@@ -11,8 +11,8 @@
 // With selectAllOnFocus, gaining focus by key, code or pointer selects all the text, so typing
 // replaces it, and losing focus drops the selection. The press that gives focus keeps everything
 // selected until it travels past kDragThreshold, when it selects from where it landed, as any drag
-// does; a press while focused places the caret. setText while everything is selected leaves the new
-// text all selected.
+// does; a press while focused places the caret. Until an edit, a caret move or a drag, setText leaves
+// the new text all selected, an empty field's too.
 
 #include "sitka/components/Control.h"
 #include "sitka/components/TextEditor.h"
@@ -60,7 +60,9 @@ namespace sitka {
 		[[nodiscard]] std::size_t offsetAt(float x) const;
 		// The press that gave focus is still held and hasn't become a drag.
 		[[nodiscard]] bool inFocusingPress() const { return pressGaveFocus && hasPointerCapture(); }
+		void			   endFocusingPress();
 		void			   edited(bool changed);
+		void			   caretMoved();
 		void			   show();
 
 		TextEditor								editor;
@@ -70,6 +72,7 @@ namespace sitka {
 		float									scroll = 0.0F; // px the text is moved left to keep the caret in view
 		bool									caretShown = false;
 		bool									selectAllOnFocus;
+		bool									allSelected = false; // by selectAllOnFocus, and not edited or moved since
 		bool									pressGaveFocus = false;
 		cedar::Vec2								pressAt{0.0F, 0.0F}; // in the ui's px
 		std::size_t								pressOffset = 0;

@@ -71,13 +71,13 @@ namespace sitka {
 	}
 
 	void TextInput::setText(std::string value) {
-		const bool allSelected =
-			selectAllOnFocus && editor.hasSelection() && editor.selection() == std::pair(std::size_t{0}, editor.text().size());
 		editor.setText(std::move(value));
 		if (allSelected) {
 			editor.selectAll();
 		}
-		scroll = 0.0F;
+		// Under the focusing press the text stays put, short of leaving the field empty.
+		scroll =
+			inFocusingPress() ? std::clamp(widthOf(editor.text().size()) + kCaretWidth - field.get()->getSize().x, 0.0F, scroll) : 0.0F;
 		show();
 	}
 
@@ -113,8 +113,21 @@ namespace sitka {
 		return text.size();
 	}
 
-	void TextInput::edited(bool changed) {
+	void TextInput::caretMoved() {
+		allSelected = false;
 		show();
+	}
+
+	void TextInput::endFocusingPress() {
+		if (pressGaveFocus) {
+			pressGaveFocus = false;
+			scroll = 0.0F;
+			show();
+		}
+	}
+
+	void TextInput::edited(bool changed) {
+		caretMoved();
 		if (changed && onChange) {
 			onChange(editor.text());
 		}
@@ -171,7 +184,7 @@ namespace sitka {
 		selectionBox.get()->setSize({widthOf(finish) - widthOf(start), caretHeight});
 	}
 
-	// The caret shows only while it has focus; checked as it draws, since focus has no hook of its own.
+	// The caret shows only while it has focus.
 	void TextInput::render() {
 		if (isFocused() != caretShown && caretBar.get() != nullptr) {
 			caretShown = isFocused();
@@ -188,7 +201,9 @@ namespace sitka {
 		if (isFocused()) {
 			pressGaveFocus = hasPointerCapture();
 			editor.selectAll();
+			allSelected = true;
 		} else {
+			allSelected = false;
 			editor.moveTo(editor.caret(), false);
 		}
 		show();
@@ -206,7 +221,7 @@ namespace sitka {
 			pressGaveFocus = false;
 			pressAt = event.screen;
 			pressOffset = editor.caret();
-			show();
+			caretMoved();
 			event.consume();
 		} else if (event.type == PointerEvent::Type::Move && hasPointerCapture()) {
 			event.consume();
@@ -219,14 +234,13 @@ namespace sitka {
 				editor.moveTo(pressOffset, false);
 			}
 			editor.moveTo(offsetAt(x), true);
-			show();
+			caretMoved();
 		} else if (event.type == PointerEvent::Type::Up && hasPointerCapture()) {
 			releasePointer();
-			if (pressGaveFocus) {
-				pressGaveFocus = false;
-				show();
-			}
+			endFocusingPress();
 			event.consume();
+		} else if (event.type == PointerEvent::Type::Cancel) {
+			endFocusingPress();
 		}
 	}
 
@@ -251,19 +265,19 @@ namespace sitka {
 		switch (event.key) {
 			case Key::Left:
 				editor.left(shift, command);
-				show();
+				caretMoved();
 				break;
 			case Key::Right:
 				editor.right(shift, command);
-				show();
+				caretMoved();
 				break;
 			case Key::Home:
 				editor.home(shift);
-				show();
+				caretMoved();
 				break;
 			case Key::End:
 				editor.end(shift);
-				show();
+				caretMoved();
 				break;
 			case Key::Backspace:
 				edited(editor.backspace());
@@ -284,6 +298,7 @@ namespace sitka {
 					return;
 				}
 				editor.selectAll();
+				allSelected = selectAllOnFocus;
 				show();
 				break;
 			case Key::C:

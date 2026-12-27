@@ -545,6 +545,36 @@ namespace sitka {
 		EXPECT_EQ(input.get()->getText(), "50");
 	}
 
+	TEST_F(UiSelectAllOnFocusTest, SetTextSelectsAllInAnEmptyFieldUntilTheUserEmptiesIt) {
+		Ref<TextInput> input = add("");
+		context.focus(input);
+		input.get()->setText("200");
+		type("5");
+		EXPECT_EQ(input.get()->getText(), "5");
+		key(Key::Backspace);
+		input.get()->setText("0");
+		EXPECT_FALSE(input.get()->getEditor().hasSelection());
+	}
+
+	TEST_F(UiSelectAllOnFocusTest, SetTextUnderTheFocusingPressHoldsStillAndACancelEndsThePress) {
+		Ref<TextInput> input = add("a longer value, much wider than the field it is in");
+		context.focus(input); // scrolled to its end
+		context.clearFocus();
+		context.layout();
+		const float		  heldX = shownText(*input.get()).screenBounds().x;
+		const cedar::Vec2 middle = middleOf(*input.get());
+		pointer(InputEvent::Type::PointerDown, middle);
+		input.get()->setText("another longer value, wider still than the field that it is in");
+		context.layout();
+		EXPECT_FLOAT_EQ(shownText(*input.get()).screenBounds().x, heldX);
+		context.dispatch({.type = InputEvent::Type::FocusLost});
+		context.layout();
+		EXPECT_EQ(input.get()->getEditor().selectedText(), input.get()->getText());
+		const cedar::Rect field = context.find(input.get()->getChildren().front())->screenBounds();
+		const cedar::Rect text = shownText(*input.get()).screenBounds();
+		EXPECT_NEAR(text.x + text.width, field.x + field.width, 2.0F);
+	}
+
 	TEST_F(UiSelectAllOnFocusTest, OffAPressPlacesTheCaretAndSelectsFromItsFirstMove) {
 		Ref<TextInput>	  input = add("iiiiii", false);
 		const cedar::Vec2 at = textStart(*input.get());
