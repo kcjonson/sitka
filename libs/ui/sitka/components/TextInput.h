@@ -40,7 +40,9 @@ namespace sitka {
 		[[nodiscard]] const std::string& getText() const { return editor.text(); }
 		// Replaces the text without calling onChange, the caret at the end and nothing selected, but for
 		// selectAllOnFocus.
-		void							setText(std::string value);
+		void setText(std::string value);
+		// Selects all the text, as Ctrl+A does, whether or not it has focus.
+		void							selectAll();
 		[[nodiscard]] const TextEditor& getEditor() const { return editor; }
 		void							setStyle(const Style& declared) override;
 

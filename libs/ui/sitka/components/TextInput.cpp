@@ -81,6 +81,12 @@ namespace sitka {
 		show();
 	}
 
+	void TextInput::selectAll() {
+		editor.selectAll();
+		allSelected = selectAllOnFocus;
+		show();
+	}
+
 	float TextInput::widthOf(std::size_t bytes) const {
 		const cedar::FontRenderer* fonts = cedar::Primitives::getFontRenderer();
 		if (fonts == nullptr || bytes == 0) {
@@ -200,13 +206,11 @@ namespace sitka {
 		}
 		if (isFocused()) {
 			pressGaveFocus = hasPointerCapture();
-			editor.selectAll();
-			allSelected = true;
+			selectAll();
 		} else {
-			allSelected = false;
 			editor.moveTo(editor.caret(), false);
+			caretMoved();
 		}
-		show();
 	}
 
 	void TextInput::handlePointer(PointerEvent& event) {
@@ -297,9 +301,7 @@ namespace sitka {
 				if (!command) {
 					return;
 				}
-				editor.selectAll();
-				allSelected = selectAllOnFocus;
-				show();
+				selectAll();
 				break;
 			case Key::C:
 			case Key::X: {

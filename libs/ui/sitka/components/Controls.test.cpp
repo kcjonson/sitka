@@ -543,6 +543,9 @@ namespace sitka {
 		EXPECT_FALSE(input.get()->getEditor().hasSelection());
 		type("0");
 		EXPECT_EQ(input.get()->getText(), "50");
+		input.get()->selectAll();
+		type("7");
+		EXPECT_EQ(input.get()->getText(), "7");
 	}
 
 	TEST_F(UiSelectAllOnFocusTest, SetTextSelectsAllInAnEmptyFieldUntilTheUserEmptiesIt) {
