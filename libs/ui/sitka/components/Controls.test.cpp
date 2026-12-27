@@ -3,6 +3,7 @@
 // controls build from their styles, measured on the null backend. Headless; nothing draws.
 
 #include "sitka/Context.h"
+#include "sitka/Drag.h"
 #include "sitka/components/Button.h"
 #include "sitka/components/Checkbox.h"
 #include "sitka/components/RadioGroup.h"
@@ -32,6 +33,9 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace sitka {
@@ -411,26 +415,202 @@ namespace sitka {
 		EXPECT_EQ(joined.caret(), 6U);
 	}
 
-	// --- Themed labels ---
-
 	namespace {
 
-		// The test theme, which puts capitals on ui's button, tab, segment and select, over a font on the
-		// null backend so labels measure.
-		class UiThemedLabelsTest : public UiControlsTest {
+		// Over a font on the null backend, so text measures.
+		class UiMeasuredTextTest : public UiControlsTest {
 		  protected:
 			void SetUp() override {
 				cedar::Primitives::init(std::make_unique<cedar::backend::NullBackend>(), base_shader::source());
 				font.emplace();
 				ASSERT_TRUE(font->loaded);
-				ThemeLoad load = Theme::load({.tokens = &theme_test::tokenTable()});
-				ASSERT_TRUE(load.ok());
-				context.setTheme(std::move(load.theme));
 			}
 
 			void TearDown() override {
 				font.reset(); // its atlas goes while the backend is there
 				cedar::Primitives::shutdown();
+			}
+
+			std::optional<test::TestFont> font;
+		};
+
+	} // namespace
+
+	// --- Selecting all on focus ---
+
+	namespace {
+
+		class UiSelectAllOnFocusTest : public UiMeasuredTextTest {
+		  protected:
+			Ref<TextInput> add(std::string text, bool selectAllOnFocus = true) {
+				Ref<TextInput> input = root.addChild<TextInput>({.text = std::move(text), .selectAllOnFocus = selectAllOnFocus});
+				context.layout();
+				return input;
+			}
+
+			void pointer(InputEvent::Type type, cedar::Vec2 at) {
+				context.dispatch({.type = type, .mouseButton = sitka::MouseButton::Left, .position = at});
+				context.layout();
+			}
+
+			// Just inside the text's left edge, so a press there is at offset 0.
+			cedar::Vec2 textStart(const TextInput& input) {
+				const cedar::Rect box = shownText(input).screenBounds();
+				return {box.x + 1.0F, box.y + box.height * 0.5F};
+			}
+
+			const Text& shownText(const TextInput& input) const {
+				const Component* field = context.find(input.getChildren().front());
+				for (const ComponentId id : field->getChildren()) {
+					if (const auto* text = dynamic_cast<const Text*>(context.find(id))) {
+						return *text;
+					}
+				}
+				throw std::logic_error("a TextInput without its text");
+			}
+		};
+
+	} // namespace
+
+	TEST_F(UiSelectAllOnFocusTest, FocusByKeyOrCodeSelectsAllAndBlurDropsIt) {
+		Ref<TextInput> first = add("200");
+		Ref<TextInput> second = add("300");
+		Ref<TextInput> empty = add("");
+		context.focusNext();
+		EXPECT_EQ(first.get()->getEditor().selectedText(), "200");
+		key(Key::Tab);
+		EXPECT_FALSE(first.get()->getEditor().hasSelection());
+		EXPECT_EQ(second.get()->getEditor().selectedText(), "300");
+		context.focus(empty);
+		EXPECT_FALSE(empty.get()->getEditor().hasSelection());
+		type("7");
+		EXPECT_EQ(empty.get()->getText(), "7");
+		context.focus(first);
+		type("50");
+		EXPECT_EQ(first.get()->getText(), "50");
+	}
+
+	TEST_F(UiSelectAllOnFocusTest, TheClickThatFocusesSelectsAllAndTheNextPlacesTheCaret) {
+		Ref<TextInput>	  input = add("200");
+		const cedar::Vec2 at = textStart(*input.get());
+		click(at);
+		EXPECT_EQ(input.get()->getEditor().selectedText(), "200");
+		click(at);
+		EXPECT_FALSE(input.get()->getEditor().hasSelection());
+		EXPECT_EQ(input.get()->getEditor().caret(), 0U);
+		context.clearFocus();
+		click(at);
+		type("50");
+		EXPECT_EQ(input.get()->getText(), "50");
+	}
+
+	TEST_F(UiSelectAllOnFocusTest, TheFocusingPressSelectsByDraggingOnlyPastTheThreshold) {
+		Ref<TextInput>	  input = add("a longer value, much wider than the field it is in");
+		const cedar::Vec2 at = textStart(*input.get());
+		const float		  startX = shownText(*input.get()).screenBounds().x;
+		const auto&		  editor = input.get()->getEditor();
+		pointer(InputEvent::Type::PointerDown, at);
+		pointer(InputEvent::Type::PointerMove, at + cedar::Vec2{kDragThreshold, 0.0F});
+		EXPECT_EQ(editor.selectedText(), editor.text());
+		EXPECT_FLOAT_EQ(shownText(*input.get()).screenBounds().x, startX); // held still under the press
+		pointer(InputEvent::Type::PointerMove, at + cedar::Vec2{60.0F, 0.0F});
+		EXPECT_EQ(editor.selection().first, 0U);
+		EXPECT_GT(editor.caret(), 0U);
+		EXPECT_LT(editor.caret(), editor.text().size());
+		pointer(InputEvent::Type::PointerMove, at + cedar::Vec2{1.0F, 0.0F}); // back inside it, still a drag
+		EXPECT_FALSE(editor.hasSelection());
+		pointer(InputEvent::Type::PointerUp, at);
+
+		context.clearFocus();
+		pointer(InputEvent::Type::PointerDown, at);
+		pointer(InputEvent::Type::PointerMove, at + cedar::Vec2{2.0F, 1.0F});
+		pointer(InputEvent::Type::PointerUp, at + cedar::Vec2{2.0F, 1.0F});
+		EXPECT_EQ(editor.selectedText(), editor.text());
+		// Released, it scrolls to the caret, which leaves the text's end at the field's.
+		const cedar::Rect field = context.find(input.get()->getChildren().front())->screenBounds();
+		const cedar::Rect text = shownText(*input.get()).screenBounds();
+		EXPECT_LT(text.x, startX);
+		EXPECT_NEAR(text.x + text.width, field.x + field.width, 2.0F);
+	}
+
+	TEST_F(UiSelectAllOnFocusTest, SetTextKeepsAllSelectedButNotAnEditsCaret) {
+		Ref<TextInput> input = add("200");
+		context.focus(input);
+		input.get()->setText("1250");
+		EXPECT_EQ(input.get()->getEditor().selectedText(), "1250");
+		type("5");
+		input.get()->setText("5");
+		EXPECT_FALSE(input.get()->getEditor().hasSelection());
+		type("0");
+		EXPECT_EQ(input.get()->getText(), "50");
+		input.get()->selectAll();
+		type("7");
+		EXPECT_EQ(input.get()->getText(), "7");
+	}
+
+	TEST_F(UiSelectAllOnFocusTest, SetTextSelectsAllInAnEmptyFieldUntilTheUserEmptiesIt) {
+		Ref<TextInput> input = add("");
+		context.focus(input);
+		input.get()->setText("200");
+		type("5");
+		EXPECT_EQ(input.get()->getText(), "5");
+		key(Key::Backspace);
+		input.get()->setText("0");
+		EXPECT_FALSE(input.get()->getEditor().hasSelection());
+	}
+
+	TEST_F(UiSelectAllOnFocusTest, SetTextUnderTheFocusingPressHoldsStillAndACancelEndsThePress) {
+		Ref<TextInput> input = add("a longer value, much wider than the field it is in");
+		context.focus(input); // scrolled to its end
+		context.clearFocus();
+		context.layout();
+		const float		  heldX = shownText(*input.get()).screenBounds().x;
+		const cedar::Vec2 middle = middleOf(*input.get());
+		pointer(InputEvent::Type::PointerDown, middle);
+		input.get()->setText("another longer value, wider still than the field that it is in");
+		context.layout();
+		EXPECT_FLOAT_EQ(shownText(*input.get()).screenBounds().x, heldX);
+		context.dispatch({.type = InputEvent::Type::FocusLost});
+		context.layout();
+		EXPECT_EQ(input.get()->getEditor().selectedText(), input.get()->getText());
+		const cedar::Rect field = context.find(input.get()->getChildren().front())->screenBounds();
+		const cedar::Rect text = shownText(*input.get()).screenBounds();
+		EXPECT_NEAR(text.x + text.width, field.x + field.width, 2.0F);
+	}
+
+	TEST_F(UiSelectAllOnFocusTest, OffAPressPlacesTheCaretAndSelectsFromItsFirstMove) {
+		Ref<TextInput>	  input = add("iiiiii", false);
+		const cedar::Vec2 at = textStart(*input.get());
+		const auto&		  editor = input.get()->getEditor();
+		context.focus(input);
+		EXPECT_FALSE(editor.hasSelection());
+		context.clearFocus();
+		pointer(InputEvent::Type::PointerDown, at);
+		EXPECT_EQ(editor.caret(), 0U);
+		EXPECT_FALSE(editor.hasSelection());
+		pointer(InputEvent::Type::PointerMove, at + cedar::Vec2{kDragThreshold - 1.0F, 0.0F});
+		EXPECT_TRUE(editor.hasSelection());
+		pointer(InputEvent::Type::PointerUp, at + cedar::Vec2{kDragThreshold - 1.0F, 0.0F});
+		key(Key::A, sitka::ModControl);
+		input.get()->setText("200");
+		EXPECT_FALSE(editor.hasSelection());
+		key(Key::A, sitka::ModControl);
+		context.clearFocus();
+		EXPECT_TRUE(editor.hasSelection());
+	}
+
+	// --- Themed labels ---
+
+	namespace {
+
+		// The test theme, which puts capitals on ui's button, tab, segment and select.
+		class UiThemedLabelsTest : public UiMeasuredTextTest {
+		  protected:
+			void SetUp() override {
+				ASSERT_NO_FATAL_FAILURE(UiMeasuredTextTest::SetUp());
+				ThemeLoad load = Theme::load({.tokens = &theme_test::tokenTable()});
+				ASSERT_TRUE(load.ok());
+				context.setTheme(std::move(load.theme));
 			}
 
 			// The first Text under a control, depth first.
@@ -446,8 +626,6 @@ namespace sitka {
 				}
 				return nullptr;
 			}
-
-			std::optional<test::TestFont> font;
 		};
 
 	} // namespace

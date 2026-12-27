@@ -1,6 +1,7 @@
 #include "sitka/components/TextInput.h"
 
 #include "sitka/Context.h"
+#include "sitka/Drag.h"
 #include "sitka/detail/Snapshot.h"
 #include "sitka/theme/Tokens.h"
 #include "sitka/theme/Variants.h"
@@ -10,6 +11,7 @@
 #include <cedar/utils/Utf8.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace sitka {
 
@@ -27,7 +29,8 @@ namespace sitka {
 		: editor(args.text, args.maxLength),
 		  placeholder(args.placeholder),
 		  onChange(args.onChange),
-		  onSubmit(args.onSubmit) {}
+		  onSubmit(args.onSubmit),
+		  selectAllOnFocus(args.selectAllOnFocus) {}
 
 	void TextInput::describe(nlohmann::json& node) const {
 		Control::describe(node);
@@ -69,7 +72,18 @@ namespace sitka {
 
 	void TextInput::setText(std::string value) {
 		editor.setText(std::move(value));
-		scroll = 0.0F;
+		if (allSelected) {
+			editor.selectAll();
+		}
+		// Under the focusing press the text stays put, short of leaving the field empty.
+		scroll =
+			inFocusingPress() ? std::clamp(widthOf(editor.text().size()) + kCaretWidth - field.get()->getSize().x, 0.0F, scroll) : 0.0F;
+		show();
+	}
+
+	void TextInput::selectAll() {
+		editor.selectAll();
+		allSelected = selectAllOnFocus;
 		show();
 	}
 
@@ -105,8 +119,21 @@ namespace sitka {
 		return text.size();
 	}
 
-	void TextInput::edited(bool changed) {
+	void TextInput::caretMoved() {
+		allSelected = false;
 		show();
+	}
+
+	void TextInput::endFocusingPress() {
+		if (pressGaveFocus) {
+			pressGaveFocus = false;
+			scroll = 0.0F;
+			show();
+		}
+	}
+
+	void TextInput::edited(bool changed) {
+		caretMoved();
 		if (changed && onChange) {
 			onChange(editor.text());
 		}
@@ -127,10 +154,11 @@ namespace sitka {
 			 .fontWeight = style.fontWeight,
 		 };
 
-		// Scroll so the caret stays inside the field, once layout has given the field a width.
+		// Scroll so the caret stays inside the field, once layout has given the field a width. Not under
+		// the press that gave focus, which may yet drag from the character it landed on.
 		const float visible = field.get()->getSize().x;
 		float		caretX = widthOf(editor.caret()) - scroll;
-		if (visible > 0.0F) {
+		if (visible > 0.0F && !inFocusingPress()) {
 			if (caretX < 0.0F) {
 				scroll += caretX;
 			} else if (caretX > visible - kCaretWidth) {
@@ -162,13 +190,27 @@ namespace sitka {
 		selectionBox.get()->setSize({widthOf(finish) - widthOf(start), caretHeight});
 	}
 
-	// The caret shows only while it has focus; checked as it draws, since focus has no hook of its own.
+	// The caret shows only while it has focus.
 	void TextInput::render() {
 		if (isFocused() != caretShown && caretBar.get() != nullptr) {
 			caretShown = isFocused();
 			caretBar.get()->setStyle({.backgroundColor = caretShown ? style.color.value_or(cedar::Color::white()) : kClear});
 		}
 		Control::render();
+	}
+
+	// A press reaches handlePointer before it moves focus, so this comes after it placed the caret.
+	void TextInput::onInteractionChanged(const InteractionState& previous) {
+		if (!selectAllOnFocus || isFocused() == previous.focused) {
+			return;
+		}
+		if (isFocused()) {
+			pressGaveFocus = hasPointerCapture();
+			selectAll();
+		} else {
+			editor.moveTo(editor.caret(), false);
+			caretMoved();
+		}
 	}
 
 	void TextInput::handlePointer(PointerEvent& event) {
@@ -180,15 +222,29 @@ namespace sitka {
 		if (event.type == PointerEvent::Type::Down && event.button == sitka::MouseButton::Left) {
 			capturePointer();
 			editor.moveTo(offsetAt(x), (event.mods & sitka::ModShift) != 0);
-			show();
+			pressGaveFocus = false;
+			pressAt = event.screen;
+			pressOffset = editor.caret();
+			caretMoved();
 			event.consume();
 		} else if (event.type == PointerEvent::Type::Move && hasPointerCapture()) {
-			editor.moveTo(offsetAt(x), true);
-			show();
 			event.consume();
+			if (inFocusingPress()) {
+				const cedar::Vec2 travel = event.screen - pressAt;
+				if (travel.x * travel.x + travel.y * travel.y <= kDragThreshold * kDragThreshold) {
+					return;
+				}
+				pressGaveFocus = false;
+				editor.moveTo(pressOffset, false);
+			}
+			editor.moveTo(offsetAt(x), true);
+			caretMoved();
 		} else if (event.type == PointerEvent::Type::Up && hasPointerCapture()) {
 			releasePointer();
+			endFocusingPress();
 			event.consume();
+		} else if (event.type == PointerEvent::Type::Cancel) {
+			endFocusingPress();
 		}
 	}
 
@@ -213,19 +269,19 @@ namespace sitka {
 		switch (event.key) {
 			case Key::Left:
 				editor.left(shift, command);
-				show();
+				caretMoved();
 				break;
 			case Key::Right:
 				editor.right(shift, command);
-				show();
+				caretMoved();
 				break;
 			case Key::Home:
 				editor.home(shift);
-				show();
+				caretMoved();
 				break;
 			case Key::End:
 				editor.end(shift);
-				show();
+				caretMoved();
 				break;
 			case Key::Backspace:
 				edited(editor.backspace());
@@ -245,8 +301,7 @@ namespace sitka {
 				if (!command) {
 					return;
 				}
-				editor.selectAll();
-				show();
+				selectAll();
 				break;
 			case Key::C:
 			case Key::X: {
